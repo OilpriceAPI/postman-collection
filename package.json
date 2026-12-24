@@ -1,0 +1,19 @@
+{
+  "name": "oilpriceapi-postman-collection",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Official OilPriceAPI Postman Collection & OpenAPI 3.1 quickstart with built-in Ed25519 signature verification and fuel surcharge test scripts.",
+  "license": "MIT",
+  "homepage": "https://www.oilpriceapi.com",
+  "author": "OilPriceAPI <support@oilpriceapi.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OilpriceAPI/postman-collection.git"
+  },
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,330 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OilPriceAPI Quickstart OpenAPI 3.1 Specification",
+    "version": "1.0.0",
+    "summary": "Live energy prices, freight fuel surcharge receipts, marine fuels, futures, well production, and Ed25519 verification.",
+    "description": "Quickstart OpenAPI 3.1 specification mirroring the official OilPriceAPI Postman Collection. Full upstream spec is published at https://api.oilpriceapi.com/openapi.json.",
+    "contact": {
+      "name": "OilPriceAPI Support",
+      "url": "https://www.oilpriceapi.com",
+      "email": "support@oilpriceapi.com"
+    },
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.oilpriceapi.com",
+      "description": "OilPriceAPI Production"
+    }
+  ],
+  "security": [
+    {
+      "ApiKeyAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Format: `Token YOUR_API_KEY`. Sign up at https://www.oilpriceapi.com/signup."
+      }
+    },
+    "headers": {
+      "ETag": {
+        "description": "Entity tag for conditional `If-None-Match` (`304 Not Modified`) polling.",
+        "schema": { "type": "string" }
+      },
+      "X-OilPriceAPI-Signature": {
+        "description": "Ed25519 cryptographic signature in format `v1=<base64url>` over `${timestamp}.${content_sha256_hex}`.",
+        "schema": { "type": "string" }
+      },
+      "X-OilPriceAPI-Signature-Timestamp": {
+        "description": "ISO-8601 UTC signing timestamp used in the canonical Ed25519 message.",
+        "schema": { "type": "string", "format": "date-time" }
+      },
+      "X-OilPriceAPI-Content-SHA256": {
+        "description": "Lowercase hex SHA-256 digest of the exact raw JSON response body bytes.",
+        "schema": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "X-OilPriceAPI-Billing-Status": {
+        "description": "Account quota or billing status indicator (e.g. `ok`, `approaching_limit`, `quota_exhausted`).",
+        "schema": { "type": "string" }
+      }
+    },
+    "responses": {
+      "NotModified": {
+        "description": "304 Not Modified — response body unchanged since the supplied `If-None-Match` ETag."
+      },
+      "PaymentRequired": {
+        "description": "402 Payment Required — API quota exhausted. Includes instant `$9` credit pack checkout URL.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": { "type": "string", "examples": ["MONTHLY_QUOTA_EXCEEDED"] },
+                "message": { "type": "string" },
+                "credit_pack_checkout_url": { "type": "string", "format": "uri" },
+                "retry_guidance": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v1/demo/prices": {
+      "get": {
+        "tags": ["Keyless Demo"],
+        "summary": "Get all keyless demo prices",
+        "security": [],
+        "responses": {
+          "200": { "description": "Latest free-tier demo commodity prices." },
+          "304": { "$ref": "#/components/responses/NotModified" }
+        }
+      }
+    },
+    "/v1/demo/prices/{code}": {
+      "get": {
+        "tags": ["Keyless Demo"],
+        "summary": "Get single keyless demo commodity price",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "examples": ["BRENT_CRUDE_USD", "DIESEL_RETAIL_USD"] }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Latest quote for the requested free-tier commodity." },
+          "304": { "$ref": "#/components/responses/NotModified" }
+        }
+      }
+    },
+    "/v1/prices/latest": {
+      "get": {
+        "tags": ["Latest & Batch Prices"],
+        "summary": "Get latest commodity price(s)",
+        "parameters": [
+          { "name": "by_code", "in": "query", "schema": { "type": "string", "default": "BRENT_CRUDE_USD" } },
+          { "name": "partial", "in": "query", "schema": { "type": "boolean", "default": false } }
+        ],
+        "responses": {
+          "200": { "description": "Latest price quote(s) with freshness metadata and Ed25519 headers." },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "402": { "$ref": "#/components/responses/PaymentRequired" }
+        }
+      }
+    },
+    "/v1/prices/batch": {
+      "post": {
+        "tags": ["Latest & Batch Prices"],
+        "summary": "Batch lookup up to 50 commodity codes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["codes"],
+                "properties": {
+                  "codes": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "maxItems": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Batch commodity price quotes." },
+          "402": { "$ref": "#/components/responses/PaymentRequired" }
+        }
+      }
+    },
+    "/v1/prices/historical": {
+      "get": {
+        "tags": ["Historical (as_of)"],
+        "summary": "Get paginated historical prices with optional point-in-time as_of",
+        "parameters": [
+          { "name": "by_code", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "as_of", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "past", "in": "query", "schema": { "type": "string", "examples": ["30d"] } },
+          { "name": "interval", "in": "query", "schema": { "type": "string", "enum": ["hourly", "daily", "weekly", "month"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 500 } }
+        ],
+        "responses": {
+          "200": { "description": "Historical price observations." },
+          "402": { "$ref": "#/components/responses/PaymentRequired" }
+        }
+      }
+    },
+    "/v1/diesel-prices": {
+      "get": {
+        "tags": ["US Diesel & Fuel Surcharge"],
+        "summary": "Get regional U.S. retail diesel prices",
+        "parameters": [
+          { "name": "state", "in": "query", "schema": { "type": "string", "examples": ["CA"] } },
+          { "name": "zip", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Regional U.S. retail diesel benchmark." },
+          "402": { "$ref": "#/components/responses/PaymentRequired" }
+        }
+      }
+    },
+    "/v1/fuel-surcharge/calculate": {
+      "get": {
+        "tags": ["US Diesel & Fuel Surcharge"],
+        "summary": "Calculate freight fuel surcharge from EIA/DOE weekly retail diesel",
+        "parameters": [
+          { "name": "base_price", "in": "query", "required": true, "schema": { "type": "number" } },
+          { "name": "method", "in": "query", "schema": { "type": "string", "enum": ["percent", "per_mile"] } },
+          { "name": "increment", "in": "query", "schema": { "type": "number" } },
+          { "name": "percent_per_increment", "in": "query", "schema": { "type": "number" } },
+          { "name": "rounding", "in": "query", "schema": { "type": "string", "enum": ["floor", "ceil", "exact"] } },
+          { "name": "mpg", "in": "query", "schema": { "type": "number" } },
+          { "name": "region", "in": "query", "schema": { "type": "string" } },
+          { "name": "weeks", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 52 } }
+        ],
+        "responses": {
+          "200": { "description": "Weekly fuel surcharge table and latest surcharge rate." },
+          "402": { "$ref": "#/components/responses/PaymentRequired" }
+        }
+      }
+    },
+    "/v1/fuel-surcharge": {
+      "get": {
+        "tags": ["US Diesel & Fuel Surcharge"],
+        "summary": "List current LTL carrier fuel surcharges",
+        "responses": {
+          "200": { "description": "Current LTL carrier fuel surcharges." }
+        }
+      }
+    },
+    "/v1/prices/marine-fuels/latest": {
+      "get": {
+        "tags": ["Bunker & Marine"],
+        "summary": "Get latest marine fuel prices by UN/LOCODE port",
+        "parameters": [
+          { "name": "port_code", "in": "query", "schema": { "type": "string", "examples": ["SGSIN"] } },
+          { "name": "fuel_type", "in": "query", "schema": { "type": "string", "examples": ["VLSFO"] } }
+        ],
+        "responses": {
+          "200": { "description": "Latest marine bunker fuel quotes." }
+        }
+      }
+    },
+    "/v1/marine-ports": {
+      "get": {
+        "tags": ["Bunker & Marine"],
+        "summary": "List supported marine ports",
+        "responses": {
+          "200": { "description": "Supported UN/LOCODE ports." }
+        }
+      }
+    },
+    "/v1/futures/brent": {
+      "get": {
+        "tags": ["Futures"],
+        "summary": "Get Brent futures curve",
+        "responses": { "200": { "description": "Brent futures curve." } }
+      }
+    },
+    "/v1/futures/wti": {
+      "get": {
+        "tags": ["Futures"],
+        "summary": "Get WTI futures curve",
+        "responses": { "200": { "description": "WTI futures curve." } }
+      }
+    },
+    "/v1/futures/natural-gas": {
+      "get": {
+        "tags": ["Futures"],
+        "summary": "Get Natural Gas futures curve",
+        "responses": { "200": { "description": "Natural Gas futures curve." } }
+      }
+    },
+    "/v1/well-production/summary": {
+      "get": {
+        "tags": ["Well Production & Drilling"],
+        "summary": "Get U.S. well production summary",
+        "responses": { "200": { "description": "U.S. well production summary." } }
+      }
+    },
+    "/v1/well-production/states": {
+      "get": {
+        "tags": ["Well Production & Drilling"],
+        "summary": "Get U.S. well production by state",
+        "responses": { "200": { "description": "State-level well production." } }
+      }
+    },
+    "/v1/drilling-intelligence/latest": {
+      "get": {
+        "tags": ["Well Production & Drilling"],
+        "summary": "Get latest drilling intelligence summary",
+        "responses": { "200": { "description": "Latest drilling intelligence." } }
+      }
+    },
+    "/.well-known/jwks.json": {
+      "get": {
+        "tags": ["Cryptographic Verification"],
+        "summary": "Fetch OilPriceAPI Ed25519 public JWK Set (No Auth)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JWK Set containing active OKP/Ed25519 public verification keys."
+          }
+        }
+      }
+    },
+    "/v1/verify": {
+      "post": {
+        "tags": ["Cryptographic Verification"],
+        "summary": "Statelessly verify an Ed25519 cryptographic price receipt (No Auth)",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["timestamp", "signature"],
+                "properties": {
+                  "body": { "type": "string" },
+                  "content_sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+                  "timestamp": { "type": "string", "format": "date-time" },
+                  "signature": { "type": "string", "pattern": "^v1=[A-Za-z0-9_-]+=*$" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stateless Ed25519 verification verdict."
+          }
+        }
+      }
+    }
+  }
+}

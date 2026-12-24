@@ -1,0 +1,1467 @@
+{
+  "info": {
+    "_postman_id": "oilpriceapi-official-collection-v2-1",
+    "name": "OilPriceAPI — Live Energy Prices, Fuel Surcharges & Ed25519 Verification",
+    "description": "Official OilPriceAPI Postman Collection covering keyless demo prices, authenticated latest & batch prices, historical point-in-time (`as_of`) queries, U.S. DOE diesel & freight fuel surcharges, marine/bunker fuels, futures curves, U.S. well production & drilling intelligence, and Ed25519 cryptographic receipt verification (`/.well-known/jwks.json` & `POST /v1/verify`).\n\nStart in 10 seconds with the **Keyless Demo** folder (no API key required). Get a free API key at https://www.oilpriceapi.com/signup.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "Authorization",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "Token {{OILPRICEAPI_KEY}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://api.oilpriceapi.com",
+      "type": "string"
+    },
+    {
+      "key": "commodity_code",
+      "value": "BRENT_CRUDE_USD",
+      "type": "string"
+    },
+    {
+      "key": "diesel_state",
+      "value": "CA",
+      "type": "string"
+    },
+    {
+      "key": "port_code",
+      "value": "SGSIN",
+      "type": "string"
+    },
+    {
+      "key": "as_of_timestamp",
+      "value": "2026-06-01T00:00:00Z",
+      "type": "string"
+    },
+    {
+      "key": "last_etag",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "last_raw_body",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "last_signature",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "last_signature_timestamp",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "last_content_sha256",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "jwks_key_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Collection-wide header capture for ETag caching & Ed25519 receipt verification",
+          "const etag = pm.response.headers.get('ETag');",
+          "if (etag) {",
+          "  pm.collectionVariables.set('last_etag', etag);",
+          "}",
+          "const sig = pm.response.headers.get('X-OilPriceAPI-Signature');",
+          "const sigTs = pm.response.headers.get('X-OilPriceAPI-Signature-Timestamp');",
+          "const contentSha = pm.response.headers.get('X-OilPriceAPI-Content-SHA256');",
+          "if (sig && sigTs) {",
+          "  pm.collectionVariables.set('last_signature', sig);",
+          "  pm.collectionVariables.set('last_signature_timestamp', sigTs);",
+          "  pm.collectionVariables.set('last_raw_body', pm.response.text());",
+          "  if (contentSha) {",
+          "    pm.collectionVariables.set('last_content_sha256', contentSha);",
+          "  }",
+          "}",
+          "const billingStatus = pm.response.headers.get('X-OilPriceAPI-Billing-Status');",
+          "if (billingStatus && billingStatus !== 'ok' && billingStatus !== 'active') {",
+          "  console.warn('OilPriceAPI billing status warning:', billingStatus);",
+          "}",
+          "if (pm.response.code === 402) {",
+          "  const errBody = pm.response.json();",
+          "  console.warn('Quota exhausted (402). $9 credit pack checkout:', errBody.credit_pack_checkout_url || 'https://www.oilpriceapi.com/pricing');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Keyless Demo",
+      "description": "Zero-auth endpoints (25 requests/day per IP). Run immediately without signing up.",
+      "item": [
+        {
+          "name": "Get All Demo Prices (No Auth)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns non-empty price array with freshness timestamps', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data.prices).to.be.an('array').that.is.not.empty;",
+                  "  const first = json.data.prices[0];",
+                  "  pm.expect(first).to.have.property('code');",
+                  "  pm.expect(first).to.have.property('price');",
+                  "  pm.expect(first).to.have.property('updated_at');",
+                  "  pm.expect(first).to.have.property('stale');",
+                  "});",
+                  "pm.test('ETag header is present for conditional caching', function () {",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.be.a('string').and.not.be.empty;",
+                  "});",
+                  "pm.test('Ed25519 signature header is valid v1 format when present', function () {",
+                  "  const sig = pm.response.headers.get('X-OilPriceAPI-Signature');",
+                  "  if (sig) {",
+                  "    pm.expect(sig).to.match(/^v1=[A-Za-z0-9_-]+=*$/);",
+                  "    pm.expect(pm.response.headers.get('X-OilPriceAPI-Signature-Timestamp')).to.be.a('string');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/prices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "prices"
+              ]
+            },
+            "description": "Returns the latest prices for free-tier benchmarks (Brent, WTI, DOE Retail Diesel, Natural Gas, Heating Oil, Gold, Silver, FX) without an API key."
+          }
+        },
+        {
+          "name": "Get Single Demo Price — Brent Crude (No Auth)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns BRENT_CRUDE_USD quote with freshness fields', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data.code).to.eql('BRENT_CRUDE_USD');",
+                  "  pm.expect(json.data.price).to.be.a('number').and.be.above(0);",
+                  "  pm.expect(json.data.updated_at).to.be.a('string');",
+                  "  pm.expect(json.data.data_status).to.be.a('string');",
+                  "});",
+                  "pm.test('ETag header is present', function () {",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/prices/BRENT_CRUDE_USD",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "prices",
+                "BRENT_CRUDE_USD"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Single Demo Price — DOE Retail Diesel (No Auth)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns DOE national retail diesel price with freshness metadata', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data.code).to.eql('DIESEL_RETAIL_USD');",
+                  "  pm.expect(json.data.price).to.be.a('number').and.be.above(0);",
+                  "  pm.expect(json.data.observed_at).to.be.a('string');",
+                  "  pm.expect(json.data.stale).to.be.a('boolean');",
+                  "});",
+                  "pm.test('ETag header is present', function () {",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/prices/DIESEL_RETAIL_USD",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "prices",
+                "DIESEL_RETAIL_USD"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Conditional Demo Check (If-None-Match -> 304)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 304 Not Modified when cached ETag matches, or 200 on refresh', function () {",
+                  "  pm.expect([200, 304]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('ETag header is returned', function () {",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-None-Match",
+                "value": "{{last_etag}}"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/demo/prices/DIESEL_RETAIL_USD",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "demo",
+                "prices",
+                "DIESEL_RETAIL_USD"
+              ]
+            },
+            "description": "Run immediately after 'Get Single Demo Price — DOE Retail Diesel' to verify ETag / If-None-Match 304 conditional caching."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Latest & Batch Prices",
+      "description": "Authenticated real-time single, multi-code, and batch (up to 50 codes) price endpoints.",
+      "item": [
+        {
+          "name": "Get Latest Price",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns live commodity price with freshness metadata', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.have.property('price');",
+                  "  pm.expect(json.data.price).to.be.a('number').and.be.above(0);",
+                  "  pm.expect(json.data).to.have.property('created_at');",
+                  "});",
+                  "pm.test('ETag and Ed25519 signature headers are valid when present', function () {",
+                  "  const etag = pm.response.headers.get('ETag');",
+                  "  if (etag) { pm.expect(etag).to.be.a('string').and.not.be.empty; }",
+                  "  const sig = pm.response.headers.get('X-OilPriceAPI-Signature');",
+                  "  if (sig) {",
+                  "    pm.expect(sig).to.match(/^v1=[A-Za-z0-9_-]+=*$/);",
+                  "    pm.expect(pm.response.headers.get('X-OilPriceAPI-Signature-Timestamp')).to.be.a('string');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/prices/latest?by_code={{commodity_code}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "prices",
+                "latest"
+              ],
+              "query": [
+                {
+                  "key": "by_code",
+                  "value": "{{commodity_code}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Multiple Latest Prices (Partial Opt-In)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns prices array for requested codes', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data.prices).to.be.an('array').that.is.not.empty;",
+                  "});",
+                  "pm.test('Signature header format is v1=<base64url> when present', function () {",
+                  "  const sig = pm.response.headers.get('X-OilPriceAPI-Signature');",
+                  "  if (sig) {",
+                  "    pm.expect(sig).to.match(/^v1=[A-Za-z0-9_-]+=*$/);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/prices/latest?by_code=BRENT_CRUDE_USD,WTI_USD,DIESEL_RETAIL_USD&partial=true",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "prices",
+                "latest"
+              ],
+              "query": [
+                {
+                  "key": "by_code",
+                  "value": "BRENT_CRUDE_USD,WTI_USD,DIESEL_RETAIL_USD"
+                },
+                {
+                  "key": "partial",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Batch Price Lookup (POST /v1/prices/batch)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns batch prices response', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "});",
+                  "pm.test('Ed25519 signature header is valid when present', function () {",
+                  "  const sig = pm.response.headers.get('X-OilPriceAPI-Signature');",
+                  "  if (sig) {",
+                  "    pm.expect(sig).to.match(/^v1=[A-Za-z0-9_-]+=*$/);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codes\": [\n    \"BRENT_CRUDE_USD\",\n    \"WTI_USD\",\n    \"NATURAL_GAS_USD\",\n    \"DIESEL_RETAIL_USD\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/prices/batch",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "prices",
+                "batch"
+              ]
+            },
+            "description": "Fetches up to 50 commodity codes in a single request."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Historical (as_of)",
+      "description": "Paginated historical time series and point-in-time `as_of` audit queries.",
+      "item": [
+        {
+          "name": "Get Historical Price (Point-in-Time as_of)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns historical price array', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.have.property('prices');",
+                  "  pm.expect(json.data.prices).to.be.an('array');",
+                  "});",
+                  "pm.test('ETag and Ed25519 headers valid when present', function () {",
+                  "  const sig = pm.response.headers.get('X-OilPriceAPI-Signature');",
+                  "  if (sig) {",
+                  "    pm.expect(sig).to.match(/^v1=[A-Za-z0-9_-]+=*$/);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/prices/historical?by_code={{commodity_code}}&as_of={{as_of_timestamp}}&past=30d&interval=daily",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "prices",
+                "historical"
+              ],
+              "query": [
+                {
+                  "key": "by_code",
+                  "value": "{{commodity_code}}"
+                },
+                {
+                  "key": "as_of",
+                  "value": "{{as_of_timestamp}}"
+                },
+                {
+                  "key": "past",
+                  "value": "30d"
+                },
+                {
+                  "key": "interval",
+                  "value": "daily"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Past 30 Days Daily History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns daily historical observations', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data.prices).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/prices/historical?by_code=WTI_USD&past=30d&interval=daily&page=1&per_page=100",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "prices",
+                "historical"
+              ],
+              "query": [
+                {
+                  "key": "by_code",
+                  "value": "WTI_USD"
+                },
+                {
+                  "key": "past",
+                  "value": "30d"
+                },
+                {
+                  "key": "interval",
+                  "value": "daily"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "US Diesel & Fuel Surcharge",
+      "description": "EIA/DOE regional diesel benchmarks and freight fuel surcharge (% and $/mile) calculators.",
+      "item": [
+        {
+          "name": "Get Regional U.S. Diesel Prices",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns regional diesel pricing data', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "});",
+                  "pm.test('ETag header present when cacheable', function () {",
+                  "  const etag = pm.response.headers.get('ETag');",
+                  "  if (etag) { pm.expect(etag).to.be.a('string').and.not.be.empty; }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/diesel-prices?state={{diesel_state}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "diesel-prices"
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "{{diesel_state}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Calculate Fuel Surcharge (Percent Schedule)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns valid percent fuel surcharge calculation', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "  if (Array.isArray(json.data.weeks) && json.data.weeks.length > 0) {",
+                  "    pm.expect(json.data.weeks[0].surcharge_percent).to.be.a('number').and.at.least(0);",
+                  "  }",
+                  "});",
+                  "pm.test('Ed25519 signature receipt header valid when present', function () {",
+                  "  const sig = pm.response.headers.get('X-OilPriceAPI-Signature');",
+                  "  if (sig) {",
+                  "    pm.expect(sig).to.match(/^v1=[A-Za-z0-9_-]+=*$/);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/fuel-surcharge/calculate?base_price=1.25&method=percent&increment=0.05&percent_per_increment=1&rounding=floor&region=national&weeks=4",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "fuel-surcharge",
+                "calculate"
+              ],
+              "query": [
+                {
+                  "key": "base_price",
+                  "value": "1.25"
+                },
+                {
+                  "key": "method",
+                  "value": "percent"
+                },
+                {
+                  "key": "increment",
+                  "value": "0.05"
+                },
+                {
+                  "key": "percent_per_increment",
+                  "value": "1"
+                },
+                {
+                  "key": "rounding",
+                  "value": "floor"
+                },
+                {
+                  "key": "region",
+                  "value": "national"
+                },
+                {
+                  "key": "weeks",
+                  "value": "4"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Calculate Fuel Surcharge (Per-Mile / MPG)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns valid per-mile fuel surcharge calculation', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "  if (Array.isArray(json.data.weeks) && json.data.weeks.length > 0) {",
+                  "    pm.expect(json.data.weeks[0].surcharge_per_mile).to.be.a('number').and.at.least(0);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/fuel-surcharge/calculate?base_price=1.25&method=per_mile&mpg=6.5&region=national&weeks=4",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "fuel-surcharge",
+                "calculate"
+              ],
+              "query": [
+                {
+                  "key": "base_price",
+                  "value": "1.25"
+                },
+                {
+                  "key": "method",
+                  "value": "per_mile"
+                },
+                {
+                  "key": "mpg",
+                  "value": "6.5"
+                },
+                {
+                  "key": "region",
+                  "value": "national"
+                },
+                {
+                  "key": "weeks",
+                  "value": "4"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Current LTL Carrier Fuel Surcharges",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns carrier fuel surcharge schedules', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/fuel-surcharge",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "fuel-surcharge"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bunker & Marine",
+      "description": "Global marine fuel grades (VLSFO, HFO_380, MGO_05S) by UN/LOCODE port.",
+      "item": [
+        {
+          "name": "Get Latest Marine Fuel Prices by Port",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns marine fuel quote data', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/prices/marine-fuels/latest?port_code={{port_code}}&fuel_type=VLSFO",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "prices",
+                "marine-fuels",
+                "latest"
+              ],
+              "query": [
+                {
+                  "key": "port_code",
+                  "value": "{{port_code}}"
+                },
+                {
+                  "key": "fuel_type",
+                  "value": "VLSFO"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Supported Marine Ports",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns marine ports list', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/marine-ports",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "marine-ports"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Futures",
+      "description": "Front-month and forward futures curves with market-hours freshness metadata.",
+      "item": [
+        {
+          "name": "Get Brent Futures Curve",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns Brent futures curve with freshness metadata', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/futures/brent",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "futures",
+                "brent"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get WTI Futures Curve",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns WTI futures curve', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/futures/wti",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "futures",
+                "wti"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Natural Gas Futures Curve",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns Natural Gas futures curve', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/futures/natural-gas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "futures",
+                "natural-gas"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Well Production & Drilling",
+      "description": "U.S. well-level oil & gas production summaries, state breakdowns, and drilling intelligence.",
+      "item": [
+        {
+          "name": "Get Well Production Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns well production summary', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/well-production/summary",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "well-production",
+                "summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Well Production by States",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns state-level well production data', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/well-production/states",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "well-production",
+                "states"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Drilling Intelligence Latest",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns latest drilling intelligence summary', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/drilling-intelligence/latest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "drilling-intelligence",
+                "latest"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cryptographic Verification",
+      "description": "Keyless Ed25519 public key discovery (`/.well-known/jwks.json`) and stateless receipt verification (`POST /v1/verify`).",
+      "item": [
+        {
+          "name": "Get Ed25519 Public JWKS (No Auth)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Publishes valid OKP Ed25519 public JWK', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.keys).to.be.an('array').that.is.not.empty;",
+                  "  const key = json.keys.find(function (k) { return k.kty === 'OKP' && k.crv === 'Ed25519'; });",
+                  "  pm.expect(key).to.be.an('object');",
+                  "  pm.expect(key.alg).to.eql('EdDSA');",
+                  "  pm.expect(key.use).to.eql('sig');",
+                  "  pm.expect(key.x).to.be.a('string').and.not.be.empty;",
+                  "  if (key.kid) {",
+                  "    pm.collectionVariables.set('jwks_key_id', key.kid);",
+                  "  }",
+                  "});",
+                  "pm.test('ETag header is present for JWKS caching', function () {",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/.well-known/jwks.json",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                ".well-known",
+                "jwks.json"
+              ]
+            },
+            "description": "Fetches OilPriceAPI's public Ed25519 JWK Set for offline signature verification."
+          }
+        },
+        {
+          "name": "Verify Ed25519 Price Receipt (POST /v1/verify, No Auth)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Populate safe sample defaults if no signed response has been captured yet",
+                  "if (!pm.collectionVariables.get('last_signature_timestamp')) {",
+                  "  pm.collectionVariables.set('last_signature_timestamp', '2026-12-24T00:00:00Z');",
+                  "}",
+                  "if (!pm.collectionVariables.get('last_content_sha256')) {",
+                  "  pm.collectionVariables.set('last_content_sha256', '0000000000000000000000000000000000000000000000000000000000000000');",
+                  "}",
+                  "if (!pm.collectionVariables.get('last_signature')) {",
+                  "  pm.collectionVariables.set('last_signature', 'v1=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns stateless Ed25519 verification verdict', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('success');",
+                  "  pm.expect(json.data).to.have.property('valid').that.is.a('boolean');",
+                  "  pm.expect(json.data.algorithm).to.eql('Ed25519');",
+                  "  pm.expect(json.data.verified_at).to.be.a('string');",
+                  "  pm.expect(json.data.key_id).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OPA-Source",
+                "value": "postman-collection"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"timestamp\": \"{{last_signature_timestamp}}\",\n  \"content_sha256\": \"{{last_content_sha256}}\",\n  \"signature\": \"{{last_signature}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "verify"
+              ]
+            },
+            "description": "Statelessly verifies an Ed25519 signature issued in `X-OilPriceAPI-Signature` (`v1=<base64url>`) over `${timestamp}.${content_sha256_hex}`. Run any signed endpoint first to auto-populate the collection variables, or supply your own `body` / `content_sha256`, `timestamp`, and `signature`."
+          }
+        }
+      ]
+    }
+  ]
+}
